@@ -2,7 +2,7 @@ import { html, raw, $, on, mount, cx, param } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { api } from "../core/api.js";
 import { watch, invalidate } from "../core/store.js";
-import { pageHeader, statusBadge, badge, emptyState, errorState, skeleton, toast, openModal } from "../core/ui.js";
+import { pageHeader, statusBadge, badge, emptyState, errorState, skeleton, toast, openModal, confirmDialog } from "../core/ui.js";
 import { formatDate, timeAgo, titleCase } from "../core/format.js";
 import { adminPage, adminTable } from "../components/admin-kit.js";
 import { attachmentList, attachmentPicker, editedLabel } from "../components/support-bits.js";
@@ -14,7 +14,7 @@ let selected = param("ticket");
 
 mount(
   view,
-  html`${pageHeader({ title: "Support", description: "Tickets and live chat conversations." })}
+  html`${pageHeader({ title: "Support", description: "Tickets and live chat conversations. Conversations with no new message for 30 days are deleted automatically." })}
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_1.1fr]">
       <div data-list></div>
       <section class="card flex min-h-[520px] flex-col" data-detail>${emptyState({ title: "Select a ticket", description: "Choose a ticket to read and reply.", cls: "flex-1" })}</section>
@@ -69,13 +69,13 @@ function select(id) {
           <p class="font-mono text-xs text-dim">#${d.number} · ${titleCase(d.category)}</p>
           <h2 class="font-display text-lg font-bold text-white">${d.subject}</h2>
           <p class="text-sm text-muted"><a href="/admin/users/${d.user.id}" class="hover:text-accent">${d.user.email}</a> · assigned to ${d.assignedTo?.email ?? "nobody"}</p>
-          ${canReply ? html`<div class="mt-3 flex flex-wrap gap-2">${sel("status", d.status, STATUSES, "w-44")}${sel("priority", d.priority, ["LOW", "NORMAL", "HIGH", "URGENT"], "w-32")}${!d.assignedTo ? html`<button type="button" class="btn btn-secondary btn-sm" data-assign>Assign to me</button>` : ""}</div>` : ""}
+          ${canReply ? html`<div class="mt-3 flex flex-wrap gap-2">${sel("status", d.status, STATUSES, "w-44")}${sel("priority", d.priority, ["LOW", "NORMAL", "HIGH", "URGENT"], "w-32")}${!d.assignedTo ? html`<button type="button" class="btn btn-secondary btn-sm" data-assign>Assign to me</button>` : ""}<button type="button" class="btn btn-danger btn-sm sm:ml-auto" data-delete-ticket>${icon("trash-2", "h-3.5 w-3.5")} Delete conversation</button></div>` : ""}
         </div>
         <div class="flex-1 space-y-3 overflow-y-auto p-5" style="max-height:460px" data-thread>
           ${!d.messages.length ? html`<p class="text-sm text-dim">No messages yet.</p>` : ""}
           ${d.messages.map(
             (m) => html`<div class="${cx("rounded-xl border p-3", m.isStaff ? "border-accent/25 bg-accent/[0.04]" : "border-line bg-base-2")}">
-              <div class="flex items-center justify-between gap-2 text-xs"><span class="${m.isStaff ? "font-semibold text-accent" : "font-semibold text-white"}">${m.isStaff ? `${m.author.email} (staff)` : m.author.email}</span><span class="flex items-center gap-2 text-dim">${editedLabel(m)} ${formatDate(m.createdAt)}${m.isStaff && canReply ? html`<button type="button" class="font-semibold text-accent hover:text-accent-strong" data-edit-msg="${m.id}">Edit</button>` : ""}</span></div>
+              <div class="flex items-center justify-between gap-2 text-xs"><span class="${m.isStaff ? "font-semibold text-accent" : "font-semibold text-white"}">${m.isStaff ? `${m.author.email} (staff)` : m.author.email}</span><span class="flex items-center gap-2 text-dim">${editedLabel(m)} ${formatDate(m.createdAt)}${m.isStaff && canReply ? html`<button type="button" class="font-semibold text-accent hover:text-accent-strong" data-edit-msg="${m.id}">Edit</button>` : ""}${canReply ? html`<button type="button" class="font-semibold text-muted hover:text-down" data-delete-msg="${m.id}">Delete</button>` : ""}</span></div>
               ${m.body ? html`<p class="mt-1.5 text-sm whitespace-pre-wrap text-fg" data-body="${m.id}">${m.body}</p>` : ""}
               ${attachmentList(m.attachments)}
             </div>`,
@@ -128,6 +128,33 @@ on(detail, "click", "[data-edit-msg]", (_e, b) => {
       toast.error("Could not update", err.message);
     }
   });
+});
+
+on(detail, "click", "[data-delete-msg]", async (_e, b) => {
+  if (!(await confirmDialog({ title: "Delete this message?", message: "The message and its attachments are removed for the customer and staff. This is recorded in the audit log and can't be undone.", confirmLabel: "Delete message", danger: true }))) return;
+  try {
+    await api(`/api/admin/support/messages/${b.dataset.deleteMsg}`, { method: "DELETE" });
+    toast.success("Message deleted");
+    invalidate("/api/admin/support");
+  } catch (err) {
+    toast.error("Could not delete", err.message);
+  }
+});
+on(detail, "click", "[data-delete-ticket]", async () => {
+  if (!(await confirmDialog({ title: "Delete this conversation?", message: "Every message and attachment in it is permanently removed for the customer and staff. This is recorded in the audit log.", confirmLabel: "Delete conversation", danger: true }))) return;
+  try {
+    await api(`/api/admin/support/${selected}`, { method: "DELETE" });
+    toast.success("Conversation deleted");
+    unsub?.();
+    unsub = null;
+    selected = null;
+    history.replaceState(null, "", "/admin/support");
+    mount(detail, emptyState({ title: "Select a ticket", description: "Choose a ticket to read and reply.", cls: "flex-1" }));
+    invalidate("/api/admin/support");
+    list.reload();
+  } catch (err) {
+    toast.error("Could not delete", err.message);
+  }
 });
 
 on(detail, "submit", "[data-reply]", async (e, form) => {

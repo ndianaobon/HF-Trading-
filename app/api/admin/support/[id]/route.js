@@ -2,7 +2,7 @@ import { z } from "zod";
 import { route } from "@/lib/api/route";
 import { AppError } from "@/lib/api/errors";
 import { prisma } from "@/lib/db/prisma";
-import { addMessage, readMessageRequest, uploadAttachments } from "@/lib/services/support";
+import { addMessage, deleteTicket, readMessageRequest, uploadAttachments } from "@/lib/services/support";
 import { audit } from "@/lib/services/audit";
 
 export const GET = route({ admin: "support.read" }, async ({ params }) => {
@@ -54,3 +54,8 @@ export const PATCH = route({ admin: "support.reply", body: patch }, async ({ ses
   });
   return t;
 });
+
+/** Delete a whole ticket / live chat conversation with all its messages and files. */
+export const DELETE = route({ admin: "support.reply" }, async ({ session, params, ip }) =>
+  deleteTicket(params.id, { id: session.user.id, email: session.user.email, ip }),
+);

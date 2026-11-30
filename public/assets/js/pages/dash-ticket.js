@@ -20,6 +20,7 @@ mount(
     <div data-head>${skeleton("h-20 w-full")}</div>
     <div class="space-y-3" data-messages>${skeleton("h-40 w-full")}</div>
     <div data-reply></div>
+    <p class="text-center text-xs text-dim">Conversations are deleted automatically after 30 days without a new message.</p>
   </div>`,
 );
 
@@ -61,7 +62,7 @@ watch(
       $("[data-messages]", view),
       data.messages.map(
         (m) => html`<article class="${cx("card p-4", m.isStaff && "border-accent/25")}">
-          <div class="flex items-center justify-between text-xs"><span class="${cx("font-semibold", m.isStaff ? "text-accent" : "text-white")}">${m.authorName}</span><span class="flex items-center gap-1.5 text-dim">${editedLabel(m)} ${formatDate(m.createdAt)}</span></div>
+          <div class="flex items-center justify-between text-xs"><span class="${cx("font-semibold", m.isStaff ? "text-accent" : "text-white")}">${m.authorName}</span><span class="flex items-center gap-1.5 text-dim">${editedLabel(m)} ${formatDate(m.createdAt)}${!m.isStaff ? html`<button type="button" class="ml-1 inline-flex items-center gap-1 font-semibold text-muted hover:text-down" data-delete-msg="${m.id}" aria-label="Delete message">${icon("trash-2", "h-3.5 w-3.5")}<span class="hidden sm:inline">Delete</span></button>` : ""}</span></div>
           ${m.body ? html`<p class="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-fg">${m.body}</p>` : ""}
           ${attachmentList(m.attachments, "mt-3")}
         </article>`,
@@ -105,5 +106,16 @@ on(view, "click", "[data-close-ticket]", async () => {
     invalidate("/api/support");
   } catch (ex) {
     toast.error("Could not close ticket", ex.message);
+  }
+});
+
+on(view, "click", "[data-delete-msg]", async (_e, b) => {
+  if (!(await confirmDialog({ title: "Delete this message?", message: "The message and its attachments are removed for you and our support team. This can't be undone.", confirmLabel: "Delete", danger: true }))) return;
+  try {
+    await api(`/api/support/messages/${b.dataset.deleteMsg}`, { method: "DELETE" });
+    toast.success("Message deleted");
+    invalidate("/api/support");
+  } catch (ex) {
+    toast.error("Could not delete message", ex.message);
   }
 });

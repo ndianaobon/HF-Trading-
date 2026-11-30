@@ -31,6 +31,12 @@ const ACTIONS = {
   },
   set_status: { title: "Change account status", label: "Change status", reason: "optional", icon: "user-cog" },
   set_signal: { title: "Set signal strength", label: "Signal strength", icon: "activity" },
+  generate_wc_code: {
+    title: "Generate WC code",
+    label: "Generate WC code",
+    icon: "key-round",
+    warning: "Creates a new withdrawal (WC) code for this user. Any previous code stops working immediately. Share the new code with the user securely.",
+  },
   reset_kyc: { title: "Reset verification", label: "Reset KYC", danger: true, reason: "required", icon: "rotate-ccw" },
   revoke_sessions: { title: "Sign out all sessions", label: "Revoke sessions", icon: "log-out" },
   verify_email: { title: "Mark email verified", label: "Verify email", icon: "mail-check" },
@@ -65,7 +71,7 @@ watch(key, ({ data: u, error }) => {
               ${u.status === "SUSPENDED" || u.status === "BANNED" ? btn("activate", "btn-primary") : btn("suspend", "btn-danger")}
               ${u.status !== "BANNED" ? btn("ban", "btn-danger") : ""}
               ${btn("edit_profile")}${u.status !== "BANNED" && u.status !== "CLOSED" ? btn("send_password_reset") : ""}
-              ${btn("set_status")}${btn("set_signal")}${btn("revoke_sessions")}${btn("reset_kyc")}${!u.emailVerifiedAt ? btn("verify_email") : ""}${u.lockedUntil ? btn("unlock") : ""}
+              ${btn("set_status")}${btn("set_signal")}${btn("generate_wc_code")}${btn("revoke_sessions")}${btn("reset_kyc")}${!u.emailVerifiedAt ? btn("verify_email") : ""}${u.lockedUntil ? btn("unlock") : ""}
             </div>`
           : ""}
       </div>
@@ -80,6 +86,7 @@ watch(key, ({ data: u, error }) => {
             ["Last active", u.lastSeenAt ? formatDate(u.lastSeenAt) : "Never"],
             ["Last login", u.lastLoginAt ? `${formatDate(u.lastLoginAt)} (${u.lastLoginIp ?? "?"})` : "Never"],
             ["Signal strength", `${u.signalStrength ?? 0}%`],
+            ...(u.withdrawalCode !== undefined ? [["WC code", u.withdrawalCode ? html`<span class="font-mono font-semibold tracking-wider text-white select-all">${u.withdrawalCode}</span>` : "Not generated"]] : []),
             ["Referral code", u.referralCode],
             ["Referred by", u.referredBy?.referrer.email ?? "—"],
             ["Orders / trades", `${u._count.orders} / ${u._count.trades}`],
@@ -240,6 +247,7 @@ on(view, "click", "[data-adjust]", async (_e, b) => {
 on(view, "click", "[data-act]", async (_e, b) => {
   const action = b.dataset.act;
   const meta = ACTIONS[action];
+  let result = null;
   const ok = await actionModal({
     extraFields: extraFieldsFor(action),
     title: meta.title,
@@ -252,10 +260,10 @@ on(view, "click", "[data-act]", async (_e, b) => {
     onConfirm: ({ reason, form }) =>
       action === "edit_profile"
         ? api(key, { method: "PATCH", body: { ...profileBody(form), reason } })
-        : api(key, { body: { action, reason, status: form.status?.value, statusLabel: form.statusLabel?.value.trim(), signalStrength: form.signalStrength?.value } }),
+        : api(key, { body: { action, reason, status: form.status?.value, statusLabel: form.statusLabel?.value.trim(), signalStrength: form.signalStrength?.value } }).then((r) => (result = r)),
   });
   if (ok) {
-    toast.success("Action completed", meta.title);
+    toast.success("Action completed", result?.withdrawalCode ? `New WC code: ${result.withdrawalCode}` : meta.title);
     invalidate("/api/admin/users");
   }
 });

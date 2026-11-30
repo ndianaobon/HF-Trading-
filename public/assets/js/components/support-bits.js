@@ -6,6 +6,7 @@ import { icon } from "../core/icons.js";
 import { api } from "../core/api.js";
 import { watch, invalidate } from "../core/store.js";
 import { formatDate } from "../core/format.js";
+import { confirmDialog, toast } from "../core/ui.js";
 
 const MAX_FILES = 3;
 const MAX_SIZE = 8 * 1024 * 1024;
@@ -97,9 +98,9 @@ export function openLiveChat() {
       form.body.placeholder = data.enabled === false ? "Chat is offline — please open a ticket" : "Type a message…";
       mount(
         list,
-        html`<div class="max-w-[85%] rounded-2xl rounded-tl-sm bg-panel-3 px-3 py-2 text-sm text-fg">Hi! Describe what you need help with and a member of our team will reply here. Never share your password or 2FA codes.</div>
+        html`<div class="max-w-[85%] rounded-2xl rounded-tl-sm bg-panel-3 px-3 py-2 text-sm text-fg">Hi! Describe what you need help with and a member of our team will reply here. Never share your password or 2FA codes. Chats are deleted automatically after 30 days without a new message.</div>
         ${data.messages.map(
-          (m) => html`<div class="${cx("flex flex-col", m.isStaff ? "items-start" : "items-end")}">${m.body ? html`<div class="${cx("max-w-[85%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap", m.isStaff ? "rounded-tl-sm bg-panel-3 text-fg" : "rounded-tr-sm bg-accent text-accent-ink")}">${m.body}</div>` : ""}${attachmentList(m.attachments, m.isStaff ? "" : "justify-end")}<span class="mt-1 flex items-center gap-1 text-[10px] text-dim">${m.isStaff ? "Support · " : ""}${formatDate(m.createdAt, "time")} ${editedLabel(m)}</span></div>`,
+          (m) => html`<div class="${cx("flex flex-col", m.isStaff ? "items-start" : "items-end")}">${m.body ? html`<div class="${cx("max-w-[85%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap", m.isStaff ? "rounded-tl-sm bg-panel-3 text-fg" : "rounded-tr-sm bg-accent text-accent-ink")}">${m.body}</div>` : ""}${attachmentList(m.attachments, m.isStaff ? "" : "justify-end")}<span class="mt-1 flex items-center gap-1 text-[10px] text-dim">${m.isStaff ? "Support · " : ""}${formatDate(m.createdAt, "time")} ${editedLabel(m)}${!m.isStaff ? html`<button type="button" class="ml-1 grid h-6 w-6 place-items-center rounded text-dim hover:bg-panel-2 hover:text-down" data-delete-chat-msg="${m.id}" aria-label="Delete message" title="Delete message">${icon("trash-2", "h-3 w-3")}</button>` : ""}</span></div>`,
         )}`,
       );
       if (data.messages.length !== count) {
@@ -141,6 +142,15 @@ export function openLiveChat() {
     }
     files = [...files, ...picked.filter((f) => f.size <= MAX_SIZE)].slice(0, MAX_FILES);
     drawPreviews();
+  });
+  on(list, "click", "[data-delete-chat-msg]", async (_e, b) => {
+    if (!(await confirmDialog({ title: "Delete this message?", message: "It's removed for you and our support team. This can't be undone.", confirmLabel: "Delete", danger: true }))) return;
+    try {
+      await api(`/api/support/messages/${b.dataset.deleteChatMsg}`, { method: "DELETE" });
+      invalidate("/api/support/chat");
+    } catch (ex) {
+      toast.error("Could not delete message", ex.message);
+    }
   });
   on(form, "click", "[data-unfile]", (_e, b) => {
     files = files.filter((_, i) => i !== Number(b.dataset.unfile));

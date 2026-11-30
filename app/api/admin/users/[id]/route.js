@@ -15,6 +15,13 @@ import { issueToken } from "@/lib/auth/tokens";
 import { emails } from "@/lib/email/mailer";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { profileSchema } from "@/lib/validation/schemas";
+import { randomBytes } from "node:crypto";
+
+/** 8-character WC (withdrawal confirmation) code without look-alike characters (0/O, 1/I). */
+function newWithdrawalCode() {
+  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  return Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join("");
+}
 
 export const GET = route({ admin: "users.read" }, async ({ session, params, ip }) => {
   const user = await prisma.user.findUnique({
@@ -42,9 +49,10 @@ export const GET = route({ admin: "users.read" }, async ({ session, params, ip }
   ]);
   await audit({ actorId: session.user.id, actorEmail: session.user.email, action: "user.view", targetType: "User", targetId: user.id, ip });
 
-  const { passwordHash: _p, ...safe } = user;
+  const { passwordHash: _p, withdrawalCode, ...safe } = user;
   return {
     ...safe,
+    withdrawalCode: can(role, "users.manage") ? withdrawalCode : undefined,
     lastSeenAt: seen.get(user.id) ?? null,
     online: isOnline(seen.get(user.id)),
     kycApplications: can(role, "kyc.read") ? user.kycApplications.map(({ idNumberEnc: _i, ...k }) => k) : [],
@@ -97,7 +105,7 @@ async function userDocuments(user) {
 }
 
 const actionSchema = z.object({
-  action: z.enum(["suspend", "ban", "activate", "set_status", "set_signal", "reset_kyc", "revoke_sessions", "verify_email", "unlock", "send_password_reset"]),
+  action: z.enum(["suspend", "ban", "activate", "set_status", "set_signal", "generate_wc_code", "reset_kyc", "revoke_sessions", "verify_email", "unlock", "send_password_reset"]),
   reason: z.string().trim().max(500).optional(),
   status: z.enum(["PENDING_VERIFICATION", "ACTIVE", "SUSPENDED", "BANNED", "CLOSED"]).optional(),
   statusLabel: z.string().trim().max(40, "Keep the status label under 40 characters").optional(),
@@ -114,6 +122,7 @@ export const POST = route({ admin: "users.manage", body: actionSchema }, async (
   if (body.action === "set_status" && !body.status) throw new AppError("VALIDATION_ERROR", "Choose a status.");
   if (body.action === "set_signal" && body.signalStrength === undefined) throw new AppError("VALIDATION_ERROR", "Enter a signal strength between 0 and 100.");
   const actor = actorOf(session, ip, userAgent);
+  let result = { ok: true };
 
   switch (body.action) {
     case "suspend":
@@ -147,6 +156,12 @@ export const POST = route({ admin: "users.manage", body: actionSchema }, async (
     case "set_signal":
       await prisma.user.update({ where: { id: user.id }, data: { signalStrength: body.signalStrength } });
       break;
+    case "generate_wc_code": {
+      const withdrawalCode = newWithdrawalCode();
+      await prisma.user.update({ where: { id: user.id }, data: { withdrawalCode } });
+      result = { ok: true, withdrawalCode };
+      break;
+    }
     case "reset_kyc":
       await resetKyc(user.id, actor);
       await notify({
@@ -187,7 +202,7 @@ export const POST = route({ admin: "users.manage", body: actionSchema }, async (
       },
     });
   }
-  return { ok: true };
+  return result;
 });
 
 const PROFILE_FIELDS = ["firstName", "lastName", "phone", "country", "city", "addressLine", "postalCode", "timezone"];
