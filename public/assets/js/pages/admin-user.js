@@ -37,6 +37,13 @@ const ACTIONS = {
     icon: "key-round",
     warning: "Creates a new withdrawal (WC) code for this user. Any previous code stops working immediately. Share the new code with the user securely.",
   },
+  wc_code_off: {
+    title: "Turn off WC code for this user",
+    label: "Turn off WC code",
+    icon: "key-round",
+    warning: "This user will be able to withdraw without entering a WC code. Other users are not affected.",
+  },
+  wc_code_on: { title: "Turn on WC code for this user", label: "Turn on WC code", icon: "key-round", warning: "This user will need their WC code to withdraw again." },
   reset_kyc: { title: "Reset verification", label: "Reset KYC", danger: true, reason: "required", icon: "rotate-ccw" },
   revoke_sessions: { title: "Sign out all sessions", label: "Revoke sessions", icon: "log-out" },
   verify_email: { title: "Mark email verified", label: "Verify email", icon: "mail-check" },
@@ -71,7 +78,7 @@ watch(key, ({ data: u, error }) => {
               ${u.status === "SUSPENDED" || u.status === "BANNED" ? btn("activate", "btn-primary") : btn("suspend", "btn-danger")}
               ${u.status !== "BANNED" ? btn("ban", "btn-danger") : ""}
               ${btn("edit_profile")}${u.status !== "BANNED" && u.status !== "CLOSED" ? btn("send_password_reset") : ""}
-              ${btn("set_status")}${btn("set_signal")}${btn("generate_wc_code")}${btn("revoke_sessions")}${btn("reset_kyc")}${!u.emailVerifiedAt ? btn("verify_email") : ""}${u.lockedUntil ? btn("unlock") : ""}
+              ${btn("set_status")}${btn("set_signal")}${btn("generate_wc_code")}${btn(u.withdrawalCodeRequired === false ? "wc_code_on" : "wc_code_off")}${btn("revoke_sessions")}${btn("reset_kyc")}${!u.emailVerifiedAt ? btn("verify_email") : ""}${u.lockedUntil ? btn("unlock") : ""}
             </div>`
           : ""}
       </div>
@@ -87,6 +94,7 @@ watch(key, ({ data: u, error }) => {
             ["Last login", u.lastLoginAt ? `${formatDate(u.lastLoginAt)} (${u.lastLoginIp ?? "?"})` : "Never"],
             ["Signal strength", `${u.signalStrength ?? 0}%`],
             ...(u.withdrawalCode !== undefined ? [["WC code", u.withdrawalCode ? html`<span class="font-mono font-semibold tracking-wider text-white select-all">${u.withdrawalCode}</span>` : "Not generated"]] : []),
+            ["WC code on withdrawals", !u.wcCodeEnabledGlobally ? html`<span class="text-dim">Off for all users (Settings)</span>` : u.withdrawalCodeRequired === false ? badge("Off for this user", "warn") : badge("Required", "accent")],
             ["Referral code", u.referralCode],
             ["Referred by", u.referredBy?.referrer.email ?? "—"],
             ["Orders / trades", `${u._count.orders} / ${u._count.trades}`],

@@ -269,6 +269,8 @@ model User {
   statusLabel       String?
   /// Withdrawal confirmation ("WC") code issued by staff; required on every withdrawal request
   withdrawalCode    String?
+  /// Staff can exempt a user from the WC code (it is also switched globally in settings: withdrawal.wcCode)
+  withdrawalCodeRequired Boolean @default(true)
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 

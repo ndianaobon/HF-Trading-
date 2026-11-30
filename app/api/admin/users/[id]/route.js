@@ -15,6 +15,7 @@ import { issueToken } from "@/lib/auth/tokens";
 import { emails } from "@/lib/email/mailer";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { profileSchema } from "@/lib/validation/schemas";
+import { getSetting } from "@/lib/services/settings";
 import { randomBytes } from "node:crypto";
 
 /** 8-character WC (withdrawal confirmation) code without look-alike characters (0/O, 1/I). */
@@ -53,6 +54,7 @@ export const GET = route({ admin: "users.read" }, async ({ session, params, ip }
   return {
     ...safe,
     withdrawalCode: can(role, "users.manage") ? withdrawalCode : undefined,
+    wcCodeEnabledGlobally: (await getSetting("withdrawal.wcCode")).required,
     lastSeenAt: seen.get(user.id) ?? null,
     online: isOnline(seen.get(user.id)),
     kycApplications: can(role, "kyc.read") ? user.kycApplications.map(({ idNumberEnc: _i, ...k }) => k) : [],
@@ -105,7 +107,7 @@ async function userDocuments(user) {
 }
 
 const actionSchema = z.object({
-  action: z.enum(["suspend", "ban", "activate", "set_status", "set_signal", "generate_wc_code", "reset_kyc", "revoke_sessions", "verify_email", "unlock", "send_password_reset"]),
+  action: z.enum(["suspend", "ban", "activate", "set_status", "set_signal", "generate_wc_code", "wc_code_on", "wc_code_off", "reset_kyc", "revoke_sessions", "verify_email", "unlock", "send_password_reset"]),
   reason: z.string().trim().max(500).optional(),
   status: z.enum(["PENDING_VERIFICATION", "ACTIVE", "SUSPENDED", "BANNED", "CLOSED"]).optional(),
   statusLabel: z.string().trim().max(40, "Keep the status label under 40 characters").optional(),
@@ -162,6 +164,10 @@ export const POST = route({ admin: "users.manage", body: actionSchema }, async (
       result = { ok: true, withdrawalCode };
       break;
     }
+    case "wc_code_on":
+    case "wc_code_off":
+      await prisma.user.update({ where: { id: user.id }, data: { withdrawalCodeRequired: body.action === "wc_code_on" } });
+      break;
     case "reset_kyc":
       await resetKyc(user.id, actor);
       await notify({

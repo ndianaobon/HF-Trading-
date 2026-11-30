@@ -28,7 +28,7 @@ mount(
             <div data-memo hidden>${field({ name: "memo", label: "Memo / destination tag", hint: "Required by this network. Check with the receiving platform.", autocomplete: "off" })}</div>
             <div><div class="mb-1.5 flex justify-end"><button type="button" class="text-xs font-semibold text-accent" data-max></button></div>${field({ name: "amount", label: "Amount", inputmode: "decimal", suffix: html`<span data-unit></span>` })}</div>
             <dl class="space-y-2 rounded-xl border border-line bg-base-2 p-4 text-sm" data-summary></dl>
-            ${field({ name: "wcCode", label: "WC code", cls: "font-mono", autocomplete: "off", hint: "The withdrawal code issued to you by HarborFinance. Contact support if you don't have one.", attrs: html`maxlength="32" spellcheck="false" autocapitalize="characters"` })}
+            ${user.withdrawalCodeRequired === false ? "" : field({ name: "wcCode", label: "WC code", cls: "font-mono", autocomplete: "off", hint: "The withdrawal code issued to you by HarborFinance. Contact support if you don't have one.", attrs: html`maxlength="32" spellcheck="false" autocapitalize="characters"` })}
             ${stepUpFields(user)}
             <div data-form-error hidden></div>
             <button type="submit" class="btn btn-primary btn-lg w-full" ${user.emailVerified ? "" : html`disabled`}>Review withdrawal</button>
@@ -118,7 +118,7 @@ bindForm(
         return null;
       },
     ],
-    wcCode: [rules.required("WC code")],
+    ...(user.withdrawalCodeRequired === false ? {} : { wcCode: [rules.required("WC code")] }),
     ...stepUpRule(user),
   }),
   async () => openReview(),
@@ -139,7 +139,7 @@ function openReview() {
   on(m.el, "click", "[data-confirm]", async (_e, btn) => {
     btn.disabled = true;
     try {
-      const res = await api("/api/withdrawals", { body: { asset, network, address: v.address.trim(), memo: net.memoRequired ? v.memo || undefined : undefined, amount: v.amount, wcCode: v.wcCode.trim(), code: v.code || undefined, password: v.password || undefined } });
+      const res = await api("/api/withdrawals", { body: { asset, network, address: v.address.trim(), memo: net.memoRequired ? v.memo || undefined : undefined, amount: v.amount, wcCode: v.wcCode?.trim() || undefined, code: v.code || undefined, password: v.password || undefined } });
       toast.success("Withdrawal requested", res.isDemo ? "Simulated withdrawal pending review (demo)." : "Your withdrawal is pending review.");
       m.close();
       ["address", "memo", "amount", "wcCode", "code", "password"].forEach((k) => form[k] && (form[k].value = ""));
