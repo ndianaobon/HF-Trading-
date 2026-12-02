@@ -8,6 +8,7 @@ import { field, setFormError } from "../core/forms.js";
 import { formatDate, formatNumber, truncateMiddle } from "../core/format.js";
 import { depositProgress } from "../components/wallet-bits.js";
 import { coinLogo, networkLogo, networkTicker } from "../components/coin-logos.js";
+import { prepareUpload, UPLOAD_ACCEPT } from "../core/uploads.js";
 
 const user = await initApp();
 const view = $("#view");
@@ -203,7 +204,7 @@ function addressBody(a, n) {
         <div class="grid gap-3 sm:grid-cols-2">${field({ name: "amount", label: "Amount sent", inputmode: "decimal", suffix: a.symbol })}${field({ name: "txHash", label: "Transaction hash (optional)", cls: "font-mono", autocomplete: "off" })}</div>
         <div class="field">
           <label class="label" for="dep-proof">Payment screenshot (optional)</label>
-          <input id="dep-proof" name="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="input py-2 text-sm" />
+          <input id="dep-proof" name="proof" type="file" accept="${UPLOAD_ACCEPT}" class="input py-2 text-sm" />
           <p class="hint">JPG, PNG, WEBP or PDF, up to 8 MB. Adding a hash or screenshot helps us confirm your deposit faster.</p>
         </div>
         <div data-form-error hidden></div>
@@ -318,9 +319,15 @@ async function submit(form, kind) {
   if (!/^\d+(\.\d+)?$/.test(amount) || Number(amount) <= 0) return setFormError(form, "Enter a valid amount.");
   if (instr.data && Number(amount) < Number(instr.data.minDeposit)) return setFormError(form, `Minimum deposit is ${instr.data.minDeposit} ${asset}.`);
   const txHash = form.txHash?.value.trim() ?? "";
-  const proof = form.proof?.files?.[0];
   if (kind === "report" && txHash && !/^[A-Za-z0-9]{10,128}$/.test(txHash)) return setFormError(form, "That transaction hash doesn't look right. Check it, or leave it empty.");
-  if (proof && proof.size > 8 * 1024 * 1024) return setFormError(form, "The screenshot must be 8 MB or smaller.");
+  let proof = form.proof?.files?.[0];
+  if (proof) {
+    try {
+      proof = await prepareUpload(proof);
+    } catch (err) {
+      return setFormError(form, err.message);
+    }
+  }
   try {
     await withBusy(form.querySelector("[type=submit]"), async () => {
       if (kind === "simulate") {
@@ -364,7 +371,13 @@ function loadHistory() {
           : html`<ul class="divide-y divide-line/60">${data.items.map(
               (d) => html`<li class="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div class="flex items-center gap-3">${coinLogo(d.asset.symbol, d.asset.color, 32)}<div><p class="flex items-center gap-2 text-sm font-semibold text-white">+${formatNumber(d.amount, 8)} ${d.asset.symbol} ${d.isDemo ? smallDemo() : ""}</p><p class="text-xs text-dim">${d.network.name} · ${formatDate(d.createdAt)}${d.txHash ? ` · ${truncateMiddle(d.txHash, 6)}` : ""}</p></div></div>
-                ${depositProgress(d.status, d.confirmations, d.requiredConfirmations)}
+                <div class="flex flex-wrap items-center gap-3">
+                  ${!d.isDemo && ["PENDING", "CONFIRMING"].includes(d.status)
+                    ? html`<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-2.5 py-1.5 text-xs font-semibold text-muted hover:text-white">${icon("image-plus", "h-3.5 w-3.5")} ${d.proof ? "Replace screenshot" : "Add screenshot"}<input type="file" accept="${UPLOAD_ACCEPT}" class="sr-only" data-proof-for="${d.id}" /></label>`
+                    : ""}
+                  ${d.proof?.key ? html`<a href="/api/files?key=${encodeURIComponent(d.proof.key)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:text-accent-strong">${icon("image", "h-3.5 w-3.5")} View</a>` : ""}
+                  ${depositProgress(d.status, d.confirmations, d.requiredConfirmations)}
+                </div>
               </li>`,
             )}</ul>`,
       );
@@ -373,6 +386,26 @@ function loadHistory() {
     { refresh: 8000 },
   );
 }
+// Payment screenshot for a deposit that was already reported.
+on(view, "change", "[data-proof-for]", async (_e, input) => {
+  const picked = input.files?.[0];
+  const id = input.dataset.proofFor;
+  input.value = "";
+  if (!picked) return;
+  const label = input.closest("label");
+  label?.classList.add("pointer-events-none", "opacity-50");
+  try {
+    const data = new FormData();
+    data.append("proof", await prepareUpload(picked));
+    await api(`/api/deposits/${id}/proof`, { form: data });
+    toast.success("Screenshot uploaded", "Thanks — this helps us confirm your deposit faster.");
+    invalidate("/api/deposits");
+  } catch (err) {
+    toast.error("Upload failed", err.message ?? "Something went wrong.");
+  } finally {
+    label?.classList.remove("pointer-events-none", "opacity-50");
+  }
+});
 on(view, "click", "[data-pages] [data-page]", (_e, b) => {
   page = Number(b.dataset.page);
   loadHistory();

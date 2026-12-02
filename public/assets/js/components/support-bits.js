@@ -7,6 +7,7 @@ import { api } from "../core/api.js";
 import { watch, invalidate } from "../core/store.js";
 import { formatDate } from "../core/format.js";
 import { confirmDialog, toast } from "../core/ui.js";
+import { prepareUpload, UPLOAD_ACCEPT } from "../core/uploads.js";
 
 const MAX_FILES = 3;
 const MAX_SIZE = 8 * 1024 * 1024;
@@ -35,13 +36,23 @@ export function attachmentPicker(el, { initial = [], onChange } = {}) {
   const draw = () =>
     mount(
       el,
-      html`<label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line-strong px-3 py-2 text-xs font-semibold text-muted hover:text-white">${icon("paperclip", "h-3.5 w-3.5")} Attach files<input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" class="sr-only" data-files /></label>
+      html`<label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line-strong px-3 py-2 text-xs font-semibold text-muted hover:text-white">${icon("paperclip", "h-3.5 w-3.5")} Attach files<input type="file" multiple accept="${UPLOAD_ACCEPT}" class="sr-only" data-files /></label>
       ${files.length ? html`<ul class="mt-2 space-y-1">${files.map((f, i) => html`<li class="flex items-center justify-between gap-2 rounded-md bg-panel-2 px-2 py-1 text-xs text-muted"><span class="truncate">${f.name}</span><button type="button" data-remove="${i}" aria-label="Remove ${f.name}">${icon("x", "h-3.5 w-3.5")}</button></li>`)}</ul>` : ""}
       <p class="mt-1 text-[11px] text-dim">Up to ${MAX_FILES} files · JPG, PNG, WEBP or PDF · 8 MB each</p>`,
     );
-  el.addEventListener("change", (e) => {
+  el.addEventListener("change", async (e) => {
     if (!e.target.matches("[data-files]")) return;
-    files = [...files, ...Array.from(e.target.files ?? [])].slice(0, MAX_FILES);
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    const ready = [];
+    for (const f of picked) {
+      try {
+        ready.push(await prepareUpload(f));
+      } catch (err) {
+        toast.error("Can't attach file", err.message);
+      }
+    }
+    files = [...files, ...ready].slice(0, MAX_FILES);
     onChange?.(files);
     draw();
   });
@@ -79,7 +90,7 @@ export function openLiveChat() {
       <p class="mb-2 text-xs text-down" data-chat-error hidden></p>
       <div class="mb-2 flex flex-wrap gap-2" data-previews></div>
       <div class="flex gap-2">
-        <label class="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-line-strong text-muted hover:text-white" title="Attach a photo or PDF"><span class="sr-only">Attach a photo or PDF</span>${icon("image-plus", "h-4 w-4")}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple class="sr-only" data-chat-files /></label>
+        <label class="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-line-strong text-muted hover:text-white" title="Attach a photo or PDF"><span class="sr-only">Attach a photo or PDF</span>${icon("image-plus", "h-4 w-4")}<input type="file" accept="${UPLOAD_ACCEPT}" multiple class="sr-only" data-chat-files /></label>
         <input name="body" maxlength="5000" placeholder="Type a message…" aria-label="Message" autocomplete="off" class="input h-10 flex-1" />
         <button type="submit" class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-ink disabled:opacity-50" aria-label="Send">${icon("send", "h-4 w-4")}</button>
       </div>
@@ -132,15 +143,20 @@ export function openLiveChat() {
           html`<span class="relative inline-block">${f.type.startsWith("image/") ? html`<img src="${URL.createObjectURL(f)}" alt="${f.name}" class="h-14 w-14 rounded-lg border border-line object-cover" />` : html`<span class="grid h-14 w-14 place-items-center rounded-lg border border-line bg-panel-2 text-[10px] text-muted">PDF</span>`}<button type="button" data-unfile="${i}" class="absolute -top-1.5 -right-1.5 grid h-5 w-5 place-items-center rounded-full bg-panel-3 text-fg" aria-label="Remove ${f.name}">${icon("x", "h-3 w-3")}</button></span>`,
       ),
     );
-  on(form, "change", "[data-chat-files]", (_e, input) => {
+  on(form, "change", "[data-chat-files]", async (_e, input) => {
     const picked = Array.from(input.files ?? []);
     input.value = "";
-    const big = picked.find((f) => f.size > MAX_SIZE);
-    if (big) {
-      err.textContent = `${big.name} is larger than 8 MB.`;
-      err.hidden = false;
+    err.hidden = true;
+    const ready = [];
+    for (const f of picked) {
+      try {
+        ready.push(await prepareUpload(f));
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.hidden = false;
+      }
     }
-    files = [...files, ...picked.filter((f) => f.size <= MAX_SIZE)].slice(0, MAX_FILES);
+    files = [...files, ...ready].slice(0, MAX_FILES);
     drawPreviews();
   });
   on(list, "click", "[data-delete-chat-msg]", async (_e, b) => {

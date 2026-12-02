@@ -7,6 +7,7 @@ import { card, notice, errorState, skeleton, pageHeader, statusBadge, toast } fr
 import { field, selectField, bindForm, rules } from "../core/forms.js";
 import { COUNTRIES } from "../core/countries.js";
 import { formatDate, kycDocLabel } from "../core/format.js";
+import { prepareUpload, UPLOAD_ACCEPT } from "../core/uploads.js";
 
 const user = await initApp();
 const view = $("#view");
@@ -17,7 +18,6 @@ const DOCS = [
   { key: "GOVERNMENT_ID_BACK", label: "ID — back", hint: "Back of the same ID. For a passport, upload the page opposite your photo." },
   { key: "SELFIE", label: "Selfie", hint: "A clear photo of your face holding your ID." },
 ];
-const MAX_FILE = 8 * 1024 * 1024;
 
 mount(
   view,
@@ -43,7 +43,7 @@ function fileDrop(d) {
   return html`<label class="flex cursor-pointer flex-col gap-2 rounded-xl border border-dashed border-line-strong bg-base-2 p-4 transition-colors hover:border-accent/50" data-drop="${d.key}">
     <span class="flex items-center justify-between"><span class="text-sm font-semibold text-white">${d.label}</span><span data-drop-icon>${icon("upload", "h-4 w-4 text-dim")}</span></span>
     <span class="text-xs text-dim" data-drop-text>${d.hint}</span>
-    <input type="file" name="${d.key}" accept="image/jpeg,image/png,image/webp,application/pdf" class="sr-only" />
+    <input type="file" name="${d.key}" accept="${UPLOAD_ACCEPT}" class="sr-only" />
   </label>`;
 }
 
@@ -133,11 +133,15 @@ watch("/api/users/me/kyc", ({ data, error }) => {
       const inputs = $$("input[type=file]", form);
       const missing = inputs.find((i) => !i.files?.length);
       if (missing) throw new ApiError("VALIDATION_ERROR", `Please upload: ${DOCS.find((d) => d.key === missing.name).label}.`, 400);
-      const big = inputs.map((i) => i.files[0]).find((f) => f.size > MAX_FILE);
-      if (big) throw new ApiError("VALIDATION_ERROR", `${big.name} is larger than 8 MB.`, 400);
       const body = new FormData();
       Object.entries(values).forEach(([k, v]) => body.append(k, String(v).trim()));
-      inputs.forEach((i) => body.append(i.name, i.files[0]));
+      for (const i of inputs) {
+        try {
+          body.append(i.name, await prepareUpload(i.files[0]));
+        } catch (err) {
+          throw new ApiError("VALIDATION_ERROR", err.message, 400);
+        }
+      }
       await api("/api/users/me/kyc", { form: body, method: "POST" });
       toast.success("Verification submitted", "We'll notify you once it has been reviewed.");
       invalidate("/api/users/me");
