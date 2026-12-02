@@ -99,6 +99,7 @@ export function openLiveChat() {
   const list = $("[data-messages]", chatEl);
   const form = $("[data-chat-form]", chatEl);
   let count = -1;
+  let lastSignature = null;
 
   const unsub = watch(
     "/api/support/chat",
@@ -107,6 +108,10 @@ export function openLiveChat() {
       $("[data-hours]", chatEl).textContent = data.enabled === false ? "Offline" : data.hours ? `Hours: ${data.hours}` : "We reply as soon as an agent is available";
       form.body.disabled = data.enabled === false;
       form.body.placeholder = data.enabled === false ? "Chat is offline — please open a ticket" : "Type a message…";
+      // Polled every few seconds: only re-draw (and reload images) when something changed.
+      const signature = JSON.stringify(data.messages);
+      if (signature === lastSignature) return;
+      lastSignature = signature;
       mount(
         list,
         html`<div class="max-w-[85%] rounded-2xl rounded-tl-sm bg-panel-3 px-3 py-2 text-sm text-fg">Hi! Describe what you need help with and a member of our team will reply here. Never share your password or 2FA codes. Chats are deleted automatically after 30 days without a new message.</div>

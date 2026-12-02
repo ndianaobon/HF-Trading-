@@ -31,7 +31,10 @@ export const GET = route({ auth: "user", query }, async ({ session, query, ip })
     headers: {
       "Content-Type": TYPES[ext] ?? "application/octet-stream",
       "Content-Disposition": `inline; filename="${query.key.split("/").pop()}"`,
-      "Cache-Control": "private, no-store",
+      // Keys are unique per upload and files never change, so support and deposit images
+      // can stay in the viewer's browser cache instead of being re-downloaded on every
+      // chat refresh. Identity documents are never cached.
+      "Cache-Control": area === "kyc" ? "private, no-store" : "private, max-age=2592000, immutable",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
     },

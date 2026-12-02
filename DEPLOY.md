@@ -87,7 +87,8 @@ hPanel → **Websites → Add website → Node.js Web App** (the wording may be 
    | `SMTP_PORT` | `465` |
    | `SMTP_USER` | `no-reply@harborfinancetrading.com` |
    | `SMTP_PASS` | the mailbox password |
-   | `STORAGE_PROVIDER` | `supabase` |
+   | `STORAGE_PROVIDER` | `local` (uploads saved on Hostinger, free) or `supabase` |
+   | `STORAGE_DIR` | `~/harborfinance-uploads` (only with `local`; outside the app folder so redeploys keep the files) |
    | `SUPABASE_URL` | Supabase Project URL |
    | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service_role key |
    | `SUPABASE_STORAGE_BUCKET` | `harborfinance-private` |
