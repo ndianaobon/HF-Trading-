@@ -1,6 +1,7 @@
 import { route } from "@/lib/api/route";
 import { env } from "@/lib/config";
-import { localStorageRoot, storage } from "@/lib/storage";
+import os from "node:os";
+import { homeDir, localStorageRoot, storage } from "@/lib/storage";
 
 // 1x1 PNG
 const PROBE = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8ffff3f0005fe02fea7d6a4510000000049454e44ae426082", "hex");
@@ -16,6 +17,8 @@ export const GET = route({ admin: "settings.manage" }, async () => {
     provider: env().STORAGE_PROVIDER,
     bucket: env().STORAGE_PROVIDER === "supabase" ? env().SUPABASE_STORAGE_BUCKET : null,
     folder: env().STORAGE_PROVIDER === "local" ? localStorageRoot() : null,
+    appFolder: process.cwd(),
+    home: { detected: homeDir(), HOME: process.env.HOME ?? null, osHomedir: os.homedir() },
     supabaseUrlSet: !!env().SUPABASE_URL,
     serviceKeySet: !!env().SUPABASE_SERVICE_ROLE_KEY,
     node: process.version,
