@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { route } from "@/lib/api/route";
 import { AppError } from "@/lib/api/errors";
+import { isUploadedFile } from "@/lib/storage";
 import { RATE_LIMITS } from "@/lib/security/rate-limit";
 import { messageSchema } from "@/lib/validation/schemas";
 import { addMessage, uploadAttachments } from "@/lib/services/support";
@@ -39,7 +40,7 @@ export const POST = route({ auth: "user", rateLimit: RATE_LIMITS.support }, asyn
   if (type.includes("multipart/form-data")) {
     const form = await req.formData();
     body = messageSchema.parse({ body: form.get("body") }).body;
-    files = form.getAll("files").filter((f) => f instanceof File && f.size > 0);
+    files = form.getAll("files").filter(isUploadedFile);
   } else {
     body = messageSchema.parse(await req.json()).body;
   }

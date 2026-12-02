@@ -1,5 +1,6 @@
 import { route } from "@/lib/api/route";
 import { AppError } from "@/lib/api/errors";
+import { isUploadedFile } from "@/lib/storage";
 import { RATE_LIMITS } from "@/lib/security/rate-limit";
 import { ticketSchema } from "@/lib/validation/schemas";
 import { createTicket, uploadAttachments } from "@/lib/services/support";
@@ -27,7 +28,7 @@ export const POST = route({ auth: "user", rateLimit: RATE_LIMITS.support }, asyn
     priority: form.get("priority"),
     message: form.get("message"),
   });
-  const files = form.getAll("files").filter((f) => f instanceof File && f.size > 0);
+  const files = form.getAll("files").filter(isUploadedFile);
   const attachments = await uploadAttachments(session.user.id, files);
   const ticket = await createTicket(session.user.id, { ...fields, attachments });
   return { id: ticket.id, number: ticket.number };

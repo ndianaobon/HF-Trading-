@@ -1,5 +1,6 @@
 import { route } from "@/lib/api/route";
 import { AppError } from "@/lib/api/errors";
+import { isUploadedFile } from "@/lib/storage";
 import { RATE_LIMITS } from "@/lib/security/rate-limit";
 import { kycSchema } from "@/lib/validation/schemas";
 import { kycStatus, submitKyc } from "@/lib/services/kyc";
@@ -18,7 +19,7 @@ export const POST = route({ auth: "verified", rateLimit: RATE_LIMITS.money }, as
   const files = {};
   for (const t of ["GOVERNMENT_ID", "GOVERNMENT_ID_BACK", "SELFIE"]) {
     const f = form.get(t);
-    if (f instanceof File && f.size > 0) files[t] = f;
+    if (isUploadedFile(f)) files[t] = f;
   }
   const app = await submitKyc(session.user.id, { ...fields, files });
   return { id: app.id, status: app.status };

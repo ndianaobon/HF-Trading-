@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { route, paginationSchema, paginate, pageResult } from "@/lib/api/route";
 import { AppError } from "@/lib/api/errors";
+import { isUploadedFile } from "@/lib/storage";
 import { RATE_LIMITS } from "@/lib/security/rate-limit";
 import { depositReportSchema } from "@/lib/validation/schemas";
 import { reportDeposit } from "@/lib/payments/deposit-service";
@@ -34,7 +35,7 @@ export const POST = route({ auth: "verified", rateLimit: RATE_LIMITS.money }, as
     const form = await req.formData();
     fields = Object.fromEntries(["asset", "network", "amount", "txHash"].map((k) => [k, form.get(k) ?? undefined]));
     const file = form.get("proof");
-    if (file instanceof File && file.size > 0) proof = file;
+    if (isUploadedFile(file)) proof = file;
   } else {
     fields = await req.json().catch(() => {
       throw new AppError("VALIDATION_ERROR", "Request body must be valid JSON.");
